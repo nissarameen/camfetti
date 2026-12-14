@@ -1,17 +1,55 @@
 # Camfetti
 
-A clickable, mobile-first prototype of Camfetti, a Christmas party camera web app.
+Camfetti is a Christmas party camera web app. Friends join a room with a code or QR and a nickname, shoot with film filters, make photo-booth strips, play side quests and share one album. All photos in a room delete themselves 7 days after the room is made.
 
-Open `index.html` in a browser. Everything is in that one file (HTML, CSS and JavaScript), with fonts loaded from Google Fonts.
+## How it runs
 
-## What's in it
+- `index.html` is the whole app (HTML, CSS and JavaScript). On its own, for example on GitHub Pages, it runs as a demo with pretend friends.
+- `src/worker.js` is the backend, a Cloudflare Worker. When the app is served by the Worker it switches to live mode with real rooms, uploads, votes and quests.
+  - **D1** stores rooms, members, photo records and votes.
+  - **R2** stores the photo files.
+  - A daily cron at 03:00 UTC deletes rooms older than 7 days, with their photos, members and votes. An R2 lifecycle rule deletes photo files after 7 days as a backup.
+- `.github/workflows/deploy.yml` deploys to Cloudflare on every push to `main`. It creates the D1 database and R2 bucket the first time it runs.
 
-- Rooms: create a room with a 6-character code and QR code, and friends join with a nickname
-- Camera: 12 filters, including several film tones. You shoot first, then decorate, then send or retake
-- Editing everywhere (camera, photo booth, quests): stickers in categories, your own cut-out stickers in a Mine tab (saved on the device), freehand drawing with colors and sizes, and undo/redo
-- Photo booth: 4 shots with a 5-second countdown, made into a strip. You can pick a frame (including your own uploaded image or a drawn pattern) and decorate it with stickers
-- Shared album: select several photos and download them as separate files, vote, and play a slideshow
-- Side quests: color hunt (everyone picks a color, then a spin deals them out), pose puzzle and letter hunt
-- Film mode (24 shots that develop when the party ends), missions, and rooms that expire after 7 or 30 days
+## Setting up Cloudflare (one time)
 
-The camera falls back to a drawn "pretend party" scene when a live camera isn't available.
+1. Create a free Cloudflare account. Open **Workers & Pages** once so your `workers.dev` subdomain is set up.
+2. Turn on **R2** in the dashboard. Cloudflare may ask for a card, but 10 GB of storage is free.
+3. Make an API token under **My Profile → API Tokens → Create Custom Token** with these account permissions:
+   - Workers Scripts: Edit
+   - D1: Edit
+   - Workers R2 Storage: Edit
+   - Account Settings: Read
+4. In this GitHub repo, go to **Settings → Secrets and variables → Actions** and add:
+   - `CLOUDFLARE_API_TOKEN`
+   - `CLOUDFLARE_ACCOUNT_ID` (shown on the right of the Workers & Pages overview)
+5. Re-run the **Deploy to Cloudflare** workflow, or push any change. The app will be live at `https://camfetti.<your-subdomain>.workers.dev`.
+
+## API
+
+| Method | Path | What it does |
+| --- | --- | --- |
+| POST | `/api/rooms` | Create a room (`name`, `date`, `film`, `nick`) |
+| POST | `/api/rooms/:code/join` | Join with a nickname |
+| GET | `/api/rooms/:code` | Room details and members |
+| POST | `/api/rooms/:code/pick` | Set your color for the color hunt |
+| GET | `/api/rooms/:code/photos` | Album (photos stay hidden in film mode until the host ends the party) |
+| POST | `/api/rooms/:code/photos` | Upload a photo, strip or quest grid (multipart `file`, `kind`, `mission`, `meta`) |
+| POST | `/api/photos/:id/vote` | Toggle your vote |
+| POST | `/api/rooms/:code/end` | End the party (host only) |
+| GET | `/img/:key` | Photo file from R2 |
+
+Calls after joining send the member token in the `x-token` header.
+
+## Local development
+
+```sh
+npm install --no-save wrangler@4
+mkdir -p public && cp index.html qrcode.js public/
+sed -i 's/__D1_ID__/00000000-0000-0000-0000-000000000000/' wrangler.jsonc   # local only, don't commit
+npx wrangler dev --local --test-scheduled
+```
+
+Open http://localhost:8787. To run the 7-day cleanup by hand, visit `/__scheduled?cron=0+3+*+*+*`.
+
+`qrcode.js` is [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) by Kazuhiko Arase (MIT).

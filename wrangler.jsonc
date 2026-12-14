@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "camfetti",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/img/*"]
+  },
+  "d1_databases": [
+    // The deploy workflow fills in database_id after creating the database.
+    { "binding": "DB", "database_name": "camfetti-db", "database_id": "__D1_ID__" }
+  ],
+  "r2_buckets": [
+    { "binding": "PHOTOS", "bucket_name": "camfetti-photos" }
+  ],
+  "triggers": { "crons": ["0 3 * * *"] },
+  "observability": { "enabled": true }
+}
