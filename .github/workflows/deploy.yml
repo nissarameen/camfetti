@@ -46,7 +46,9 @@ jobs:
           ID=$(npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const l=JSON.parse(s);const d=l.find(x=>x.name==="camfetti-db");if(!d){process.exit(1)}console.log(d.uuid)})')
           echo "D1 id: $ID"
           sed -i "s/__D1_ID__/$ID/" wrangler.jsonc
-          npx wrangler r2 bucket create camfetti-photos >/dev/null 2>&1 || true
+          if ! npx wrangler r2 bucket list 2>&1 | grep -q "camfetti-photos"; then
+            npx wrangler r2 bucket create camfetti-photos || { echo "::error::Could not create the R2 bucket. Check that R2 is turned on in the Cloudflare dashboard and the API token has Workers R2 Storage: Edit."; exit 1; }
+          fi
           # Backup to the daily cleanup: R2 itself deletes photo files after 7 days.
           npx wrangler r2 bucket lifecycle add camfetti-photos expire-7-days --expire-days 7 --force >/dev/null 2>&1 || true
 
