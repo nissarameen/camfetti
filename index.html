@@ -1110,11 +1110,38 @@ function fxDoodle(kind,col){const st=`fill="none" stroke="${col}" stroke-width="
  if(kind==='rays')d='M50 8V30M22 22l12 12M78 22L66 34M8 50h20M92 50H72';
  if(kind==='ring')d='M50 14a36 36 0 1 1-.1 0';
  return fxSvg(100,100,`<path d="${d}" ${st}/>`)}
+function gemParts(t){const P=[],ring=(cx,cy,rx,ry,n)=>{const o=[];for(let i=0;i<n;i++){const a=-Math.PI/2+i/n*Math.PI*2;o.push([cx+rx*Math.cos(a),cy+ry*Math.sin(a)])}return o},
+ rot=(pts,cx,cy,a)=>pts.map(([x,y])=>{const dx=x-cx,dy=y-cy;return[cx+dx*Math.cos(a)-dy*Math.sin(a),cy+dx*Math.sin(a)+dy*Math.cos(a)]}),mir=pts=>pts.map(([x,y])=>[100-x,y]).reverse();
+ if(t==='round')P.push({O:ring(50,50,45,45,16),c:[50,50],table:.5});
+ if(t==='heart')P.push({O:fxGemShape('heart'),c:[50,46]});
+ if(t==='drop'){const o=[[50,4]];for(let i=0;i<=16;i++){const a=-Math.PI/6+i/16*(Math.PI*4/3);o.push([50+31*Math.cos(a),64+31*Math.sin(a)])}P.push({O:o,c:[50,60]})}
+ if(t==='star')P.push({O:fxStarPts(50,54,48,21),c:[50,54]});
+ if(t==='emer')P.push({O:fxGemShape('emer'),c:[50,50],table:.56});
+ if(t==='flower'){for(let k=0;k<5;k++){const a=-Math.PI/2+k*Math.PI*2/5,px=50+26*Math.cos(a),py=50+26*Math.sin(a);P.push({O:rot(ring(px,py,15,23,12),px,py,a+Math.PI/2),c:[px,py]})}P.push({O:ring(50,50,12,12,10),c:[50,50],table:.45})}
+ if(t==='butterfly'){const ul=[[48,46],[42,30],[30,14],[14,10],[5,22],[8,38],[20,50],[34,54]],ll=[[48,56],[36,58],[22,64],[15,78],[22,90],[34,88],[44,76]];P.push({O:ul,c:[26,32]},{O:mir(ul),c:[74,32]},{O:ll,c:[31,73]},{O:mir(ll),c:[69,73]},{O:ring(50,52,4.5,26,10),c:[50,52]})}
+ return P}
+function fxGem2(t,col){
+ if(t==='pearl')return fxSvg(100,100,`<defs><radialGradient id="p" cx=".36" cy=".32" r=".75"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#f7f1f3"/><stop offset=".75" stop-color="#ddd2da"/><stop offset="1" stop-color="#b8a9b6"/></radialGradient></defs><circle cx="50" cy="50" r="42" fill="url(#p)"/><circle cx="50" cy="50" r="40" fill="none" stroke="#f9d6e6" stroke-opacity=".5" stroke-width="2"/><ellipse cx="37" cy="33" rx="9" ry="6" fill="#fff" opacity=".9" transform="rotate(-30 37 33)"/>`);
+ const ab=col==='ab',[H,Sa]=ab?[210,10]:fxHex(col),hues=[330,200,50,275,160];let k=0;
+ const hs=(l,a=1)=>{const h=ab?hues[Math.floor(fxR(k*5.1+l)*hues.length)]:H,sa=ab?42:Math.min(100,Sa+6);return `hsla(${h.toFixed(0)},${sa}%,${Math.max(8,Math.min(97,ab?l+14:l)).toFixed(0)}%,${a})`};
+ const F=[],tri=(a,b,c,base,ctr,amp=24)=>{const mx=(a[0]+b[0]+c[0])/3-ctr[0],my=(a[1]+b[1]+c[1])/3-ctr[1],lt=Math.cos(Math.atan2(my,mx)+2.36),r=fxR(k++*3.3+H);let l=base+lt*amp+(r-.5)*14;if(r>.93)l=96;
+  F.push(`<path d="${fxPoly([a,b,c])}" fill="${hs(l)}" stroke="${hs(l+20,.35)}" stroke-width=".6" stroke-linejoin="round"/>`)};
+ const parts=gemParts(t),hl=[];
+ parts.forEach(({O,c,table})=>{const n=O.length;F.push(`<path d="${fxPoly(O)}" fill="${hs(34)}"/>`);
+  if(table){const T=O.map(q=>[c[0]+(q[0]-c[0])*table,c[1]+(q[1]-c[1])*table]);for(let i=0;i<n;i++){const j=(i+1)%n,mid=[(O[i][0]+O[j][0]+T[i][0]+T[j][0])/4,(O[i][1]+O[j][1]+T[i][1]+T[j][1])/4];tri(O[i],O[j],T[j],50,c);tri(O[i],T[j],T[i],44,c)}
+   for(let i=0;i<n;i++)tri(c,T[i],T[(i+1)%n],70,c,14)}
+  else for(let i=0;i<n;i++)tri(c,O[i],O[(i+1)%n],54,c);
+  F.push(`<path d="${fxPoly(O)}" fill="none" stroke="${hs(24,.55)}" stroke-width="1.1"/>`);
+  const xs=O.map(q=>q[0]),ys=O.map(q=>q[1]),w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys);hl.push([c[0]-w*.2,c[1]-h*.22,Math.max(2,w*.1),Math.max(1.2,h*.05)])});
+ const g=hl[0];
+ return fxSvg(100,100,`<defs><radialGradient id="s" cx=".3" cy=".25" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>${F.join('')}
+ ${parts.map(({O})=>`<path d="${fxPoly(O)}" fill="url(#s)"/>`).join('')}${hl.map(([x,y,rx,ry])=>`<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#fff" opacity=".8" transform="rotate(-35 ${x.toFixed(1)} ${y.toFixed(1)})"/>`).join('')}
+ <path d="M${g[0]+6} ${g[1]-7}C${g[0]+6.6} ${g[1]-1.5} ${g[0]+7.5} ${g[1]-.6} ${g[0]+13} ${g[1]}C${g[0]+7.5} ${g[1]+.6} ${g[0]+6.6} ${g[1]+1.5} ${g[0]+6} ${g[1]+7}C${g[0]+5.4} ${g[1]+1.5} ${g[0]+4.5} ${g[1]+.6} ${g[0]-1} ${g[1]}C${g[0]+4.5} ${g[1]-.6} ${g[0]+5.4} ${g[1]-1.5} ${g[0]+6} ${g[1]-7}Z" fill="#fff"/>`)}
 function FX_ASSETS(){const A=[],add=(pool,src,flat)=>A.push({name:pool,src:svgURL(src),cat:'sparkle',pool,flat:!!flat});
  [['#ffffff','#b9bcc6','#8d909b'],['#6b6e78','#2a2c33','#1b1c21'],['#fff3c4','#e0a93a','#b8862a'],['#ffd1e6','#ff8fc0','#e3679f']].forEach(c=>add('starP',fxFoilStar(...c)));
  add('starP',fxSvg(100,100,`<path d="${fxPoly(fxStarPts(50,53,48,20))}" fill="${FXC.pink}"/>`),1);
  [FXC.pink,FXC.cream,'#ffffff'].forEach(c=>add('punch',fxPunch(c),1));
- [['heart',FXC.pink],['round',FXC.green],['marq',FXC.amber],['emer',FXC.lime],['oval',FXC.pink],['round',FXC.red],['heart',FXC.red],['emer',FXC.aqua],['marq',FXC.pink],['round',FXC.violet],['oval',FXC.amber],['round',FXC.lime]].forEach(([t,c])=>add('gem',fxGem(t,c)));
+ [['round','#ff2e8a'],['round','#3ec8e0'],['round','#9be04a'],['round','#b48cff'],['round','#ffb21a'],['round','ab'],['round','#2453d6'],['heart','#ff2e8a'],['heart','#1f8fc0'],['heart','#8a4ad6'],['heart','ab'],['drop','#ff5fa8'],['drop','#1f8fc0'],['star','#ff2e8a'],['star','#2f7fe0'],['star','ab'],['flower','#b48cff'],['flower','#3ec8e0'],['flower','#ff5fa8'],['butterfly','#3ec8e0'],['butterfly','#c08cff'],['butterfly','ab'],['emer','#ff2e8a'],['emer','#9be04a'],['emer','#62b8f0'],['pearl'],['pearl']].forEach(([t,c])=>add('gem',fxGem2(t,c)));
  [[FXC.hot,10,1],[FXC.red,8,2],[FXC.orange,12,3],[FXC.aqua,9,4],[FXC.violet,11,5],[FXC.lime,8,6],[FXC.blue,10,7],[FXC.amber,9,8]].forEach(([c,n,s])=>add('burst',fxBurst(c,n,s),1));
  ['#ffffff','#fff1b0',FXC.pink].forEach(c=>add('twinkle',fxTwinkle(c),1));
  [['squig',FXC.lime],['zig',FXC.hot],['loops',FXC.aqua],['spiral',FXC.amber],['rays','#ffffff'],['ring',FXC.violet],['squig',FXC.orange],['loops',FXC.pink],['zig',FXC.green]].forEach(([k,c])=>add('doodle',fxDoodle(k,c),1));
@@ -1122,11 +1149,11 @@ function FX_ASSETS(){const A=[],add=(pool,src,flat)=>A.push({name:pool,src:svgUR
 const FX=[
  {id:'stars',name:'Star shower',pool:'starP',n:24,w:[.05,.11],mid:.3},
  {id:'punch',name:'Punched stars',pool:'punch',n:26,w:[.06,.12],mid:.5},
- {id:'gems',name:'Gems',pool:'gem',n:15,w:[.08,.17],mid:.05},
+ {id:'gems',name:'Gems',pool:'gem',n:18,w:[.06,.15],mid:.06},
  {id:'bursts',name:'Pop bursts',pool:'burst',n:6,w:[.22,.4],mid:0},
  {id:'twinkle',name:'Twinkles',pool:'twinkle',n:16,w:[.04,.1],mid:.35},
  {id:'doodle',name:'Doodles',pool:'doodle',n:11,w:[.12,.22],mid:.08},
- {id:'postage',name:'Postage',frame:1},{id:'sticker',name:'Sticker cut',frame:1},{id:'stripes',name:'Bold stripes',frame:1},{id:'groovy',name:'Groovy',frame:1},{id:'gingham',name:'Gingham',frame:1}];
+ {id:'postage',name:'Postage',frame:1},{id:'chrome',name:'Chrome Y2K',frame:1},{id:'mono',name:'Noir',frame:1,base:1},{id:'bulge',name:'Bubble glass',frame:1,base:1},{id:'pop4',name:'Pop grid',frame:1,base:1},{id:'film3',name:'Contact strip',frame:1,base:1},{id:'echo',name:'Echo',frame:1,base:1}];
 function fxBlob(x,cx,cy,rx,ry,s,ph,keep,amp=1){if(!keep)x.beginPath();for(let i=0;i<=96;i++){const a=i/96*Math.PI*2,k=s*(1+amp*(.045*Math.sin(3*a+ph)+.03*Math.sin(5*a+ph*1.7)));const px=cx+Math.cos(a)*rx*k,py=cy+Math.sin(a)*ry*k;i?x.lineTo(px,py):x.moveTo(px,py)}x.closePath()}
 function fxBand(x,w,h,t,wob){x.beginPath();x.rect(0,0,w,h);const P=[],per=2*(w+h)-8*t,step=Math.max(4,t/3);
  for(let d=0;d<per;d+=step){let px,py,nx,ny;const W=w-2*t,H=h-2*t;
@@ -1135,19 +1162,31 @@ function fxBand(x,w,h,t,wob){x.beginPath();x.rect(0,0,w,h);const P=[],per=2*(w+h
  P.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));x.closePath();return P}
 function fxRR(x,X,Y,W,H,r){x.roundRect(X,Y,W,H,r)}
 function fxOpen(x,w,h,t,r){x.beginPath();x.rect(0,0,w,h);fxRR(x,t,t,w-2*t,h-2*t,r)}
+function fxCopy(x,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(x.canvas,0,0,w,h);return c}
+function fxChromeGrad(x,x0,y0,x1,y1){const g=x.createLinearGradient(x0,y0,x1,y1);[['#f7f9fc',0],['#9aa3ad',.18],['#ffffff',.32],['#5f6770',.5],['#e3e8ee',.64],['#8c949e',.8],['#ffffff',1]].forEach(([c,o])=>g.addColorStop(o,c));return g}
+function fxSpark(x,cx,cy,r){x.beginPath();x.moveTo(cx,cy-r);x.quadraticCurveTo(cx+r*.12,cy-r*.12,cx+r,cy);x.quadraticCurveTo(cx+r*.12,cy+r*.12,cx,cy+r);x.quadraticCurveTo(cx-r*.12,cy+r*.12,cx-r,cy);x.quadraticCurveTo(cx-r*.12,cy-r*.12,cx,cy-r);x.closePath()}
 function drawFx0(x,w,h,id){const m=Math.min(w,h);x.save();
- if(id==='sticker'){const t=m*.075,r=m*.07;fxOpen(x,w,h,t,r);x.fillStyle='#ff4f9a';x.fill('evenodd');
-  x.beginPath();fxRR(x,t,t,w-2*t,h-2*t,r);x.lineWidth=m*.024;x.strokeStyle='#fff';x.stroke();
-  x.beginPath();fxRR(x,t*.42,t*.42,w-t*.84,h-t*.84,r*1.3);x.lineWidth=Math.max(1.5,m*.006);x.strokeStyle='#d4e84a';x.stroke()}
- if(id==='stripes'){const t=m*.09,r=m*.06;fxOpen(x,w,h,t,r);x.save();x.clip('evenodd');x.fillStyle='#FFF4E6';x.fillRect(0,0,w,h);x.strokeStyle='#2f5bff';x.lineWidth=t*.42;
-  for(let d=-h;d<w+h;d+=t*.84){x.beginPath();x.moveTo(d,0);x.lineTo(d+h,h);x.stroke()}x.restore();
-  x.beginPath();fxRR(x,t,t,w-2*t,h-2*t,r);x.lineWidth=Math.max(2,m*.01);x.strokeStyle='#fff';x.stroke()}
- if(id==='gingham'){const t=m*.09,r=m*.06,c=m*.05;fxOpen(x,w,h,t,r);x.save();x.clip('evenodd');x.fillStyle='#fff6f0';x.fillRect(0,0,w,h);x.fillStyle='rgba(255,79,154,.42)';
-  for(let i=0;i<w;i+=2*c)x.fillRect(i,0,c,h);for(let j=0;j<h;j+=2*c)x.fillRect(0,j,w,c);x.restore();
-  x.beginPath();fxRR(x,t,t,w-2*t,h-2*t,r);x.lineWidth=Math.max(2,m*.01);x.strokeStyle='#fff';x.stroke()}
- if(id==='groovy'){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d'),cx=w/2,cy=h*.48,rx=w*.34,ry=h*.37,N=Math.ceil(Math.max(w/rx,h/ry)/.11)+2;
-  for(let i=N;i>=1;i--){fxBlob(g,cx,cy,rx,ry,1+i*.11,i*.45,0,.55);g.fillStyle=i%2?'#ff8fc0':'#16161d';g.fill()}
-  g.globalCompositeOperation='destination-out';fxBlob(g,cx,cy,rx,ry,1.02,0,0,.55);g.fill();x.drawImage(c,0,0)}
+ if(id==='chrome'){const t=m*.075,r=m*.08;fxOpen(x,w,h,t,r);x.fillStyle=fxChromeGrad(x,0,0,w,h);x.fill('evenodd');
+  x.beginPath();fxRR(x,t,t,w-2*t,h-2*t,r);x.lineWidth=Math.max(2,m*.01);x.strokeStyle='#3b4249';x.stroke();
+  x.beginPath();fxRR(x,t-m*.008,t-m*.008,w-2*t+m*.016,h-2*t+m*.016,r+m*.008);x.lineWidth=Math.max(1,m*.004);x.strokeStyle='#ffffffcc';x.stroke();
+  [[w-t*.9,t*1.6,m*.11],[t*1.3,h-t*1.8,m*.085],[w-t*2.2,t*.7,m*.05]].forEach(([px,py,rr])=>{fxSpark(x,px,py,rr);x.fillStyle=fxChromeGrad(x,px-rr,py-rr,px+rr,py+rr);x.fill();x.lineWidth=Math.max(1,rr*.05);x.strokeStyle='#4a525a';x.stroke()})}
+ if(id==='mono'){const d=x.getImageData(0,0,w,h),a=d.data,cx=w/2,cy=h/2,md=cx*cx+cy*cy;for(let i=0;i<a.length;i+=4){const l=.3*a[i]+.59*a[i+1]+.11*a[i+2],p=i/4,px=p%w,py=(p/w)|0,v=1-.45*(((px-cx)**2+(py-cy)**2)/md);let o=((l-128)*1.5+120)*v+(Math.random()-.5)*26;a[i]=a[i+1]=a[i+2]=o}x.putImageData(d,0,0);
+  const b=m*.03;x.fillStyle='#0b0b0b';x.beginPath();x.rect(0,0,w,h);x.rect(b,b,w-2*b,h-2*b);x.fill('evenodd');x.strokeStyle='#ffffffd9';x.lineWidth=Math.max(1,m*.004);x.strokeRect(b*1.8,b*1.8,w-b*3.6,h-b*3.6);
+  x.fillStyle='#fff';x.font=`600 ${Math.max(8,m*.028)}px "Geist Mono",monospace`;x.textAlign='left';x.textBaseline='bottom';x.fillText('CAMFETTI  ·  NO. 24',b*2.4,h-b*2.4);x.textAlign='right';x.fillText(dateStamp(),w-b*2.4,h-b*2.4)}
+ if(id==='bulge'){const src=x.getImageData(0,0,w,h),out=x.createImageData(w,h),S=src.data,O=out.data;O.set(S);const cx=w/2,cy=h/2,R=m*.47;
+  for(let y=Math.max(0,Math.floor(cy-R));y<Math.min(h,Math.ceil(cy+R));y++)for(let xx=Math.max(0,Math.floor(cx-R));xx<Math.min(w,Math.ceil(cx+R));xx++){const dx=xx-cx,dy=y-cy,d=Math.sqrt(dx*dx+dy*dy);if(d>=R)continue;const k=Math.pow(d/R,.55)*R/(d||1),sx=Math.round(cx+dx*k*.86+dx*.14),sy=Math.round(cy+dy*k*.86+dy*.14),si=(Math.min(h-1,Math.max(0,sy))*w+Math.min(w-1,Math.max(0,sx)))*4,oi=(y*w+xx)*4;O[oi]=S[si];O[oi+1]=S[si+1];O[oi+2]=S[si+2]}
+  x.putImageData(out,0,0);let g=x.createRadialGradient(cx,cy,R*.6,cx,cy,R);g.addColorStop(0,'#0000');g.addColorStop(.85,'#0000');g.addColorStop(1,'#0006');x.fillStyle=g;x.beginPath();x.arc(cx,cy,R,0,7);x.fill();
+  g=x.createRadialGradient(cx-R*.35,cy-R*.4,0,cx-R*.35,cy-R*.4,R*.55);g.addColorStop(0,'#ffffff59');g.addColorStop(1,'#fff0');x.fillStyle=g;x.beginPath();x.arc(cx,cy,R,0,7);x.fill();
+  x.strokeStyle='#ffffffb3';x.lineWidth=m*.012;x.lineCap='round';x.beginPath();x.arc(cx,cy,R*.86,Math.PI*1.08,Math.PI*1.38);x.stroke();x.lineWidth=Math.max(1,m*.004);x.strokeStyle='#ffffff80';x.beginPath();x.arc(cx,cy,R,0,7);x.stroke()}
+ if(id==='pop4'){const c=fxCopy(x,w,h),gp=m*.02,cw=(w-gp*3)/2,ch=(h-gp*3)/2,P=[['#ff2e8a','#ffe14a'],['#2453d6','#7fffd4'],['#6a2fc0','#ffb21a'],['#d81b3a','#b6f04a']];x.fillStyle='#fff';x.fillRect(0,0,w,h);
+  P.forEach(([dk,lt],i)=>{const X=gp+(i%2)*(cw+gp),Y=gp+Math.floor(i/2)*(ch+gp),sc=Math.max(cw/w,ch/h),sw=w*sc,sh=h*sc;x.save();x.beginPath();x.rect(X,Y,cw,ch);x.clip();x.drawImage(c,X+(cw-sw)/2,Y+(ch-sh)/2,sw,sh);x.restore();
+   const X0=Math.round(X),Y0=Math.round(Y),W0=Math.round(cw),H0=Math.round(ch),d=x.getImageData(X0,Y0,W0,H0),a=d.data,A=[parseInt(dk.slice(1,3),16),parseInt(dk.slice(3,5),16),parseInt(dk.slice(5,7),16)],B=[parseInt(lt.slice(1,3),16),parseInt(lt.slice(3,5),16),parseInt(lt.slice(5,7),16)];
+   for(let j=0;j<a.length;j+=4){let t=(.3*a[j]+.59*a[j+1]+.11*a[j+2])/255;t=Math.min(1,Math.max(0,(t-.5)*1.4+.5));a[j]=A[0]+(B[0]-A[0])*t;a[j+1]=A[1]+(B[1]-A[1])*t;a[j+2]=A[2]+(B[2]-A[2])*t}x.putImageData(d,X0,Y0)})}
+ if(id==='film3'){const c=fxCopy(x,w,h),side=m*.09,gp=m*.03,fh=(h-gp*4)/3,fw=w-side*2;x.fillStyle='#141210';x.fillRect(0,0,w,h);
+  [1,1.35,1.8].forEach((z,i)=>{const Y=gp+i*(fh+gp),sc=Math.max(fw/w,fh/h)*z,sw=w*sc,sh=h*sc;x.save();x.beginPath();x.rect(side,Y,fw,fh);x.clip();x.drawImage(c,side+(fw-sw)/2,Y+(fh-sh)/2-(i?sh*.04:0),sw,sh);x.restore()});
+  x.fillStyle='#e9e4d8';const hw=side*.38,hh=side*.26;for(let y=gp;y<h-hh;y+=hh*2.1){x.beginPath();x.roundRect(side/2-hw/2,y,hw,hh,hh*.3);x.roundRect(w-side/2-hw/2,y,hw,hh,hh*.3);x.fill()}
+  x.fillStyle='#ff9a2e';x.font=`600 ${Math.max(7,side*.24)}px "Geist Mono",monospace`;x.textAlign='center';[0,1,2].forEach(i=>{const Y=gp+i*(fh+gp)+fh/2;x.save();x.translate(side*.16,Y);x.rotate(-Math.PI/2);x.fillText(`${12+i}  ▸  ${12+i}A`,0,0);x.restore()})}
+ if(id==='echo'){const c=fxCopy(x,w,h);[.78,.6,.46,.35].forEach((k,i)=>{const sw=w*k,sh=h*k,X=(w-sw)/2,Y=(h-sh)/2,b=Math.max(2,m*.012);x.save();x.shadowColor='#0007';x.shadowBlur=m*.03;x.fillStyle='#fff';x.fillRect(X-b,Y-b,sw+2*b,sh+2*b);x.restore();x.drawImage(c,X,Y,sw,sh)})}
  x.restore()}
 function fxPostmark(x,px,py,pr,col){x.save();x.globalAlpha=.78;x.strokeStyle=col;x.fillStyle=col;x.lineWidth=Math.max(1.5,pr*.06);
  x.beginPath();x.arc(px,py,pr,0,7);x.stroke();x.beginPath();x.arc(px,py,pr*.74,0,7);x.stroke();
@@ -1168,7 +1207,8 @@ function fxThumb(id){const c=document.createElement('canvas');c.width=c.height=8
  return c.toDataURL()}
 function fxify(o,tools){const area=$(o.area),box=$(o.box);
  const cv=document.createElement('canvas');cv.className='fxl';box.before(cv);const cx=cv.getContext('2d');
- o.fxDraw=()=>{const r=area.getBoundingClientRect();if(!r.width)return;const d=devicePixelRatio||1;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);cx.clearRect(0,0,cv.width,cv.height);drawFx(cx,cv.width,cv.height,o.fx)};
+ let fxKey='';o.fxDraw=()=>{const r=area.getBoundingClientRect();if(!r.width)return;const d=Math.min(2,devicePixelRatio||1),W=Math.round(r.width*d),H=Math.round(r.height*d),f=FX.find(q=>q.id===o.fx),base=f&&f.base?area.querySelector('img.frozen:not([hidden]),img.base'):null,key=`${o.fx}|${W}x${H}|${base?base.src.length+base.src.slice(-40):''}`;if(key===fxKey)return;fxKey=key;
+  cv.width=W;cv.height=H;cx.clearRect(0,0,W,H);if(base&&base.naturalWidth)cx.drawImage(base,0,0,W,H);drawFx(cx,W,H,o.fx)};
  const bar=document.createElement('div');bar.className='fxbar';bar.hidden=true;
  bar.innerHTML=`<div class="fxchips" role="group" aria-label="Effects">${FX.map(f=>`<button data-fx="${f.id}" aria-pressed="false"><img alt="" data-th="${f.id}"><span>${f.name}</span></button>`).join('')}</div><p class="fxhint">Tap again to take it off. Tap off and on for a new mix.</p>`;
  tools.append(bar);const btn=tools.querySelector('[data-a=fx]');let thumbs=false;
