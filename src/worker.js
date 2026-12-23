@@ -20,7 +20,12 @@ const SCHEMA = [
 let schemaReady = null;
 function ensureSchema(env) {
   if (!schemaReady) {
-    schemaReady = env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).catch((e) => {
+    schemaReady = env.DB.batch(SCHEMA.map((s) => env.DB.prepare(s))).then(async () => {
+      // Columns added after launch. ALTER fails harmlessly when the column already exists.
+      for (const s of ['ALTER TABLE members ADD COLUMN qstate TEXT', 'ALTER TABLE members ADD COLUMN qseen INTEGER', 'ALTER TABLE rooms ADD COLUMN hide INTEGER']) {
+        try { await env.DB.prepare(s).run(); } catch (e) {}
+      }
+    }).catch((e) => {
       schemaReady = null;
       throw e;
     });
@@ -67,12 +72,16 @@ async function memberFor(env, request, code) {
   return env.DB.prepare('SELECT * FROM members WHERE token = ? AND room = ?').bind(token, code).first();
 }
 
+// Photos hidden until the party ends. Rooms made before the setting existed hide them in film mode.
+const hides = (room) => (room.hide === null || room.hide === undefined ? !!room.film : !!room.hide);
+
 function roomView(room, me) {
   return {
     code: room.code,
     name: room.name,
     date: room.date,
     film: !!room.film,
+    hide: hides(room),
     ended: !!room.ended,
     created: room.created,
     expires: room.created + TTL,
@@ -100,8 +109,8 @@ async function createRoom(env, request) {
     if (!taken) { code = c; break; }
   }
   if (!code) return fail(503, 'Could not make a room code, try again');
-  await env.DB.prepare('INSERT INTO rooms (code, name, date, film, created) VALUES (?, ?, ?, ?, ?)')
-    .bind(code, name, clean(b.date, 40), b.film ? 1 : 0, Date.now())
+  await env.DB.prepare('INSERT INTO rooms (code, name, date, film, hide, created) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(code, name, clean(b.date, 40), b.film ? 1 : 0, b.hide ? 1 : 0, Date.now())
     .run();
   const me = await addMember(env, code, nick);
   await env.DB.prepare('UPDATE rooms SET host = ? WHERE code = ?').bind(me.id, code).run();
@@ -125,11 +134,13 @@ async function getRoom(env, request, code) {
   const room = await liveRoom(env, code);
   if (!room) return fail(404, 'No room with that code, or it has expired');
   const me = await memberFor(env, request, code);
-  const { results } = await env.DB.prepare('SELECT id, nick, pick FROM members WHERE room = ? ORDER BY id').bind(code).all();
+  const { results } = await env.DB.prepare('SELECT id, nick, pick, qstate, qseen FROM members WHERE room = ? ORDER BY id').bind(code).all();
+  const now = Date.now();
   return json({
     room: roomView(room, me),
     me: me ? { id: me.id, nick: me.nick } : null,
-    members: results.map((m) => ({ id: m.id, nick: m.nick, pick: m.pick ? JSON.parse(m.pick) : null })),
+    // state: where a player is in the color pick (choosing, wait, ready); null once they have been away for 15 seconds
+    members: results.map((m) => ({ id: m.id, nick: m.nick, pick: m.pick ? JSON.parse(m.pick) : null, state: m.qseen && now - m.qseen < 15000 ? m.qstate : null })),
   });
 }
 
@@ -139,9 +150,14 @@ async function setPick(env, request, code) {
   const me = await memberFor(env, request, code);
   if (!me) return fail(401, 'Join the room first');
   const b = await body(request);
-  let pick = null;
-  if (Array.isArray(b.color) && b.color.length === 2) pick = JSON.stringify([clean(b.color[0], 30), clean(b.color[1], 9)]);
-  await env.DB.prepare('UPDATE members SET pick = ? WHERE id = ?').bind(pick, me.id).run();
+  const state = ['choosing', 'wait', 'ready'].includes(b.state) ? b.state : null;
+  if ('color' in b) {
+    let pick = null;
+    if (Array.isArray(b.color) && b.color.length === 2) pick = JSON.stringify([clean(b.color[0], 30), clean(b.color[1], 9)]);
+    await env.DB.prepare('UPDATE members SET pick = ?, qstate = ?, qseen = ? WHERE id = ?').bind(pick, state, Date.now(), me.id).run();
+  } else {
+    await env.DB.prepare('UPDATE members SET qstate = ?, qseen = ? WHERE id = ?').bind(state, Date.now(), me.id).run();
+  }
   return json({ ok: true });
 }
 
@@ -156,7 +172,7 @@ async function listPhotos(env, request, code) {
             EXISTS (SELECT 1 FROM votes v WHERE v.photo = p.id AND v.member = ?) AS voted
        FROM photos p WHERE p.room = ? ORDER BY p.id DESC LIMIT 1000`
   ).bind(me.id, code).all();
-  const developing = room.film && !room.ended;
+  const developing = hides(room) && !room.ended;
   const photos = results.map((p) => {
     const mine = p.member === me.id;
     const hidden = developing && p.kind === 'photo';
