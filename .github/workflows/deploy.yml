@@ -37,7 +37,7 @@ jobs:
         if: env.SKIP != '1'
         run: |
           mkdir -p public
-          cp index.html qrcode.js public/
+          cp index.html qrcode.js jsQR.js public/
 
       - name: Create D1 database and R2 bucket if needed
         if: env.SKIP != '1'

@@ -12,6 +12,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS members (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, nick TEXT NOT NULL, token TEXT NOT NULL UNIQUE, pick TEXT, joined INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, member INTEGER NOT NULL, nick TEXT NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL, mission INTEGER, meta TEXT, created INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS votes (photo INTEGER NOT NULL, member INTEGER NOT NULL, PRIMARY KEY (photo, member))`,
+  `CREATE TABLE IF NOT EXISTS quests (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, member INTEGER NOT NULL, nick TEXT NOT NULL, topic TEXT NOT NULL, shots INTEGER NOT NULL, mins INTEGER NOT NULL, created INTEGER NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS quests_room ON quests (room)`,
   `CREATE INDEX IF NOT EXISTS members_room ON members (room)`,
   `CREATE INDEX IF NOT EXISTS photos_room ON photos (room, id)`,
   `CREATE INDEX IF NOT EXISTS rooms_created ON rooms (created)`,
@@ -136,12 +138,29 @@ async function getRoom(env, request, code) {
   const me = await memberFor(env, request, code);
   const { results } = await env.DB.prepare('SELECT id, nick, pick, qstate, qseen FROM members WHERE room = ? ORDER BY id').bind(code).all();
   const now = Date.now();
+  const { results: qs } = await env.DB.prepare('SELECT id, nick, topic, shots, mins, created FROM quests WHERE room = ? ORDER BY id DESC LIMIT 20').bind(code).all();
   return json({
+    // custom side quests that members started: everyone in the room can join them
+    quests: qs.map((q) => ({ id: q.id, by: q.nick, topic: q.topic, shots: q.shots, mins: q.mins, created: q.created })),
     room: roomView(room, me),
     me: me ? { id: me.id, nick: me.nick } : null,
     // state: where a player is in the color pick (choosing, wait, ready); null once they have been away for 15 seconds
     members: results.map((m) => ({ id: m.id, nick: m.nick, pick: m.pick ? JSON.parse(m.pick) : null, state: m.qseen && now - m.qseen < 15000 ? m.qstate : null })),
   });
+}
+
+async function addQuest(env, request, code) {
+  const room = await liveRoom(env, code);
+  if (!room) return fail(404, 'Room not found');
+  const me = await memberFor(env, request, code);
+  if (!me) return fail(401, 'Join the room first');
+  const b = await body(request);
+  const topic = clean(b.topic, 60);
+  if (!topic) return fail(400, 'Give the quest a topic');
+  const shots = [1, 4, 6, 9].includes(b.shots) ? b.shots : 4;
+  const mins = [15, 30, 60].includes(b.mins) ? b.mins : 30;
+  const res = await env.DB.prepare('INSERT INTO quests (room, member, nick, topic, shots, mins, created) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(code, me.id, me.nick, topic, shots, mins, Date.now()).run();
+  return json({ id: res.meta.last_row_id });
 }
 
 async function setPick(env, request, code) {
@@ -280,6 +299,7 @@ async function sweep(env) {
     }
     await env.DB.batch([
       env.DB.prepare('DELETE FROM members WHERE room = ?').bind(code),
+      env.DB.prepare('DELETE FROM quests WHERE room = ?').bind(code),
       env.DB.prepare('DELETE FROM rooms WHERE code = ?').bind(code),
     ]);
   }
@@ -304,6 +324,7 @@ export default {
       if ((r = path.match(/^\/api\/rooms\/([A-Z0-9]{6})$/)) && m === 'GET') return getRoom(env, request, r[1]);
       if ((r = path.match(/^\/api\/rooms\/([A-Z0-9]{6})\/join$/)) && m === 'POST') return joinRoom(env, request, r[1]);
       if ((r = path.match(/^\/api\/rooms\/([A-Z0-9]{6})\/pick$/)) && m === 'POST') return setPick(env, request, r[1]);
+      if ((r = path.match(/^\/api\/rooms\/([A-Z0-9]{6})\/quests$/)) && m === 'POST') return addQuest(env, request, r[1]);
       if ((r = path.match(/^\/api\/rooms\/([A-Z0-9]{6})\/photos$/)) && m === 'GET') return listPhotos(env, request, r[1]);
       if ((r = path.match(/^\/api\/rooms\/([A-Z0-9]{6})\/photos$/)) && m === 'POST') return uploadPhoto(env, request, r[1]);
       if ((r = path.match(/^\/api\/rooms\/([A-Z0-9]{6})\/end$/)) && m === 'POST') return endParty(env, request, r[1]);
