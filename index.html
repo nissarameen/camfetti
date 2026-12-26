@@ -1508,8 +1508,16 @@ function updSel(){const on=!!S.sel;$('#a-dlbar').hidden=!on;$('#a-sel').textCont
 $('#a-sel').onclick=()=>{if(S.hide&&!S.ended)return toast('Photos are still developing. You can download them after the party ends.');S.sel=S.sel?null:new Set();renderAlbum()};
 $('#a-cancel').onclick=()=>{S.sel=null;renderAlbum()};
 $('#a-all').onclick=()=>{const all=S.vis.every(i=>S.sel.has(i));S.vis.forEach(i=>all?S.sel.delete(i):S.sel.add(i));renderAlbum()};
-$('#a-dl').onclick=()=>{const L=S.photos.filter(p=>S.sel.has(p.id));L.forEach((p,i)=>{try{const a=document.createElement('a');a.href=p.src;a.download=`camfetti-${(S.code||'party').toLowerCase()}-${String(i+1).padStart(2,'0')}.jpg`;document.body.append(a);a.click();a.remove()}catch(e){}});
- toast(`Saving ${L.length} photo${L.length>1?'s':''} as separate files. Your phone may ask once to allow multiple downloads.`);S.sel=null;renderAlbum()};
+$('#a-dl').onclick=async()=>{const L=S.photos.filter(p=>S.sel.has(p.id)),btn=$('#a-dl'),n=L.length;if(!n)return;
+ /* Browsers block a burst of downloads (Chrome lets about 10 through), so phones get one share sheet and computers get the files one at a time */
+ const nm=i=>`camfetti-${(S.code||'party').toLowerCase()}-${String(i+1).padStart(2,'0')}.jpg`,blobOf=async p=>{const r=await fetch(p.src);return r.blob()};
+ const done=m=>{btn.textContent='Download';toast(m);S.sel=null;renderAlbum()};btn.disabled=true;
+ if(navigator.canShare&&matchMedia('(pointer:coarse)').matches){try{btn.textContent='Preparing…';
+  const files=await Promise.all(L.map(async(p,i)=>{const b=await blobOf(p);return new File([b],nm(i),{type:b.type||'image/jpeg'})}));
+  if(navigator.canShare({files})){await navigator.share({files});return done(`Shared ${n} photo${n>1?'s':''}. Tap "Save ${n>1?n+' Images':'Image'}" to keep them in your photos.`)}}
+  catch(e){if(e&&e.name==='AbortError'){btn.disabled=false;btn.textContent='Download';return}}}
+ let ok=0;for(let i=0;i<n;i++){btn.textContent=`Saving ${i+1}/${n}…`;try{const b=await blobOf(L[i]),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=nm(i);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);ok++}catch(e){}await sleep(400)}
+ done(ok===n?`Saved ${n} photo${n>1?'s':''}. If your browser asks to allow multiple downloads, tap Allow.`:`Saved ${ok} of ${n} photos. Try the rest again.`)};
 let cur=null;
 function openView(id){const p=S.photos.find(q=>q.id===id);if(!p)return;cur=p;const hidden=S.hide&&!S.ended;
  $('#v-img').src=p.src;$('#v-img').style.filter=hidden?'blur(14px) sepia(1) brightness(.5)':'';$('#v-by').textContent=p.by;
