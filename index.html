@@ -976,7 +976,7 @@ const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearT
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ---------- navigation ---------- */
-function go(id){$$('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+id));document.body.classList.toggle('wide',id!=='create'&&id!=='join');$('#nav').hidden=id!=='room';toTop();if(id==='room')startCam()}
+function go(id){$$('.screen').forEach(s=>s.classList.toggle('on',s.id==='s-'+id));document.body.classList.toggle('wide',id!=='create'&&id!=='join');$('#nav').hidden=id!=='room';toTop();if(id==='room')startCam();else setTimeout(camPower)}
 $$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 function seg(id,cb){$$(`#${id} button`).forEach(b=>b.onclick=()=>{$$(`#${id} button`).forEach(x=>x.setAttribute('aria-pressed',x===b));cb(b.dataset.v)})}
 seg('c-mode',v=>{S.film=v==='film';$('#c-mode-note').textContent=S.film?'24 shots each, like a disposable camera.':'Shoot as much as you like.'});
@@ -1039,7 +1039,7 @@ function enterRoom(){
 function updFilm(){const f=$('#r-film');f.hidden=!S.film;f.textContent=`${S.left}/24 left`;$('#vf-left').textContent=S.film?`${S.left} left`:'';$('#shoot').disabled=S.film&&S.left<=0&&!S.ended}
 
 /* tabs */
-function setTab(t){S.tab=t;if(t==='booth')setTimeout(framePrev,60);['cam','booth','quest','album','miss'].forEach(k=>$('#t-'+k).hidden=k!==t);$$('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));if(t==='album')renderAlbum();if(t==='miss')renderMissions();if(t==='quest'&&Q.phase==='decor')drawBoard()}
+function setTab(t){S.tab=t;setTimeout(camPower);if(t==='booth')setTimeout(framePrev,60);['cam','booth','quest','album','miss'].forEach(k=>$('#t-'+k).hidden=k!==t);$$('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.t===t));if(t==='album')renderAlbum();if(t==='miss')renderMissions();if(t==='quest'&&Q.phase==='decor')drawBoard()}
 $$('#nav button').forEach(b=>b.onclick=()=>setTab(b.dataset.t));
 
 /* ---------- camera source ---------- */
@@ -1047,7 +1047,7 @@ const vfc=$('#vf-c'),vx=vfc.getContext('2d'),vf2c=$('#vf2-c'),vx2=vf2c.getContex
 let sceneSeed=3;
 async function startCam(){
  if(S.video||S.camTried)return;S.camTried=true;
- try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.facing,width:{ideal:4096},height:{ideal:3072}},audio:false});
+ try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.facing,width:{ideal:1920},height:{ideal:1440},frameRate:{ideal:30,max:30}},audio:false});
   const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=st;await v.play();S.video=v;S.src='video';camCaps();$('#vf-src').textContent='Live camera';$('#cam-note').hidden=true}
  catch(e){S.src=S.still?'still':'scene'}
 }
@@ -1060,7 +1060,14 @@ function drawSource(x,w,h,t){const z=S.hwZoom?1:(S.zoom||1);if(S.shot){const v=S
  else scene(x,w,h,t,sceneSeed);
  if(z!==1)x.restore();
 }
-function loop(t){if(S.tab==='cam'&&!$('#t-cam').hidden)drawSource(vx,600,750,t);if(S.tab==='booth')drawSource(vx2,600,800,t);requestAnimationFrame(loop)}
+/* power: draw at most 30 times a second, only while a camera view is on screen, and release the camera when nothing needs it */
+let lastDraw=0;const inRoom=()=>$('#s-room').classList.contains('on')&&!document.hidden;
+function camWanted(){return inRoom()&&(S.tab==='cam'||S.tab==='booth'||(S.tab==='quest'&&Q.phase==='play'&&Q.type==='pose'))}
+function stopCam(){if(S.video){S.video.srcObject.getTracks().forEach(t=>t.stop());S.video.srcObject=null;S.video=null}S.camTried=false;S.hwZoom=false}
+let camIdle=0;function camPower(){if(camWanted()){clearTimeout(camIdle);camIdle=0;if(!S.video&&!S.camTried)startCam()}else if(S.video&&!camIdle)camIdle=setTimeout(()=>{camIdle=0;if(!camWanted())stopCam()},4000)}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(camIdle);camIdle=0;stopCam()}else camPower()});
+function loop(t){requestAnimationFrame(loop);if(t-lastDraw<32||!inRoom())return;lastDraw=t;
+ if(S.tab==='cam'&&!S.review)drawSource(vx,600,750,t);else if(S.tab==='booth')drawSource(vx2,600,800,t)}
 requestAnimationFrame(loop);
 $('#flip').onclick=()=>{S.hwZoom=false;if(S.video){S.video.srcObject.getTracks().forEach(t=>t.stop());S.video=null;S.camTried=false;S.facing=S.facing==='user'?'environment':'user';startCam()}else{sceneSeed++;S.src='scene';$('#vf-src').textContent='Pretend party'}};
 $('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);loadImg(u).then(i=>{S.still=i;S.src='still';$('#vf-src').textContent='Your photo';toast('Add a filter and stickers, then hit the shutter.')});e.target.value=''};
@@ -1333,7 +1340,7 @@ function fxify(o,tools){const area=$(o.area),box=$(o.box);
  addEventListener('resize',()=>o.fxDraw())}
 
 /* capture */
-function compose(w,h,f,stickers){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');drawSource(x,w,h,performance.now());applyFilter(x,w,h,f);
+function compose(w,h,f,stickers){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');drawSource(x,w,h,performance.now());flashLift(x,w,h);applyFilter(x,w,h,f);
  drawStickers(x,w,h,stickers||[]);
  return c}
 function flash(id){const f=$(id);f.classList.remove('go');void f.offsetWidth;f.classList.add('go')}
@@ -1356,14 +1363,27 @@ $$('[data-flash]').forEach(b=>b.onclick=()=>setFlash(!S.flash));
 $$('[data-flip]').forEach(b=>b.onclick=()=>$('#flip').onclick());
 const sf=document.createElement('div');sf.id='screenflash';document.body.append(sf);
 const camTrack=()=>S.video&&S.video.srcObject&&S.video.srcObject.getVideoTracks()[0];
-async function flashPrep(){if(!S.flash)return;sf.classList.add('on');const tr=camTrack();if(tr&&S.facing!=='user'){try{await tr.applyConstraints({advanced:[{torch:true}]})}catch(e){}}await new Promise(r=>setTimeout(r,350))}
+/* Flash: the camera needs time to re-meter once the light comes on, or the shot is taken while it still thinks the room is dark.
+   Back camera: real flash through takePhoto when the phone offers it, otherwise the torch. Front camera: a full white screen. */
+async function flashPrep(){S.flashShot=false;S.realFlash=false;if(!S.flash)return;S.flashShot=true;const tr=camTrack(),front=S.facing==='user';
+ if(tr&&!front&&typeof ImageCapture!=='undefined'){try{const pc=await new ImageCapture(tr).getPhotoCapabilities();S.realFlash=(pc.fillLightMode||[]).includes('flash')}catch(e){}}
+ if(front||!tr){sf.classList.add('on');await new Promise(r=>setTimeout(r,900));return}
+ if(!S.realFlash){let torch=false;try{await tr.applyConstraints({advanced:[{torch:true}]});torch=true}catch(e){}if(!torch)sf.classList.add('on');await new Promise(r=>setTimeout(r,800))}}
+/* safety net: if a flash shot still comes out dark, lift it */
+function flashLift(x,w,h){if(!S.flashShot)return;const sw=Math.max(1,w>>4),sh=Math.max(1,h>>4),t=document.createElement('canvas');t.width=sw;t.height=sh;const tx=t.getContext('2d');tx.drawImage(x.canvas,0,0,sw,sh);
+ const d=tx.getImageData(0,0,sw,sh).data;let L=0;for(let i=0;i<d.length;i+=4)L+=.3*d[i]+.59*d[i+1]+.11*d[i+2];L/=d.length/4;if(L>=105)return;
+ const e=Math.min(.95,Math.max(.5,Math.log(125/255)/Math.log(Math.max(L,8)/255))),img=x.getImageData(0,0,w,h),a=img.data,lut=new Uint8ClampedArray(256);for(let v=0;v<256;v++)lut[v]=Math.pow(v/255,e)*255;
+ for(let i=0;i<a.length;i+=4){a[i]=lut[a[i]];a[i+1]=lut[a[i+1]];a[i+2]=lut[a[i+2]]}x.putImageData(img,0,0)}
 
 function camCaps(){S.hwZoom=false;S.zcap=null;const tr=camTrack();if(!tr||!tr.getCapabilities)return;try{const c=tr.getCapabilities();if(c.zoom&&c.zoom.max>1){S.zcap=c.zoom;S.hwZoom=true;applyZoom()}}catch(e){}}
 function applyZoom(){const tr=camTrack();if(!S.hwZoom||!tr)return;const zc=S.zcap,v=Math.max(zc.min||1,Math.min(zc.max,S.zoom));tr.applyConstraints({advanced:[{zoom:v}]}).catch(()=>{S.hwZoom=false})}
-async function grabStill(){S.shot=null;const tr=camTrack();if(!tr||typeof ImageCapture==='undefined')return;
- try{const ic=new ImageCapture(tr),blob=await Promise.race([ic.takePhoto(),new Promise((_,j)=>setTimeout(()=>j(0),2500))]),bm=await createImageBitmap(blob);
-  const vw=S.video.videoWidth,vh=S.video.videoHeight;if(bm.width*bm.height>vw*vh*1.2&&(bm.width>bm.height)===(vw>vh))S.shot=bm}catch(e){S.shot=null}}
-function flashEnd(){if(!S.flash)return;sf.classList.remove('on');const tr=camTrack();if(tr&&S.facing!=='user')tr.applyConstraints({advanced:[{torch:false}]}).catch(()=>{})}
+async function grabStill(){S.shot=null;const tr=camTrack();if(!tr||typeof ImageCapture==='undefined')return boostRes();
+ try{const ic=new ImageCapture(tr),blob=await Promise.race([ic.takePhoto(S.realFlash?{fillLightMode:'flash'}:undefined),new Promise((_,j)=>setTimeout(()=>j(0),S.realFlash?4000:2500))]),bm=await createImageBitmap(blob);
+  const vw=S.video.videoWidth,vh=S.video.videoHeight;if((S.realFlash||bm.width*bm.height>vw*vh*1.2)&&(bm.width>bm.height)===(vw>vh))S.shot=bm}catch(e){S.shot=null}if(!S.shot)await boostRes()}
+async function boostRes(){S.shot=null;const tr=camTrack(),v=S.video;if(!tr||!v)return;const w0=v.videoWidth;S.boosted=true;try{await tr.applyConstraints({width:{ideal:4096},height:{ideal:3072},frameRate:{ideal:30,max:30}})}catch(e){return}
+ const t0=performance.now();while(v.videoWidth<=w0&&performance.now()-t0<1500)await new Promise(r=>setTimeout(r,60));await new Promise(r=>setTimeout(r,150))}
+function camRelax(){if(!S.boosted)return;S.boosted=false;const tr=camTrack();if(tr)tr.applyConstraints({width:{ideal:1920},height:{ideal:1440},frameRate:{ideal:30,max:30}}).catch(()=>{})}
+function flashEnd(){camRelax();S.flashShot=false;if(!S.flash)return;sf.classList.remove('on');const tr=camTrack();if(tr&&S.facing!=='user')tr.applyConstraints({advanced:[{torch:false}]}).catch(()=>{})}
 {const s0=$('#shoot').onclick;$('#shoot').onclick=async()=>{if(S.film&&S.left<=0)return s0();await flashPrep();await grabStill();s0();S.shot=null;flashEnd()}}
 function endReview(){S.review=null;$('#vf-frozen').hidden=true;$('#vf').classList.remove('review');camStk.reset();$('#live-row').hidden=false;$('#rev-row').hidden=true;$('#rev-row').nextElementSibling.hidden=true;$('#filters').hidden=false;$('#vf-src').textContent=S.src==='still'?'Your photo':S.src==='video'?'Live camera':'Pretend party'}
 $('#cam-retake').onclick=()=>{endReview();toast('Shot discarded')};
@@ -1612,7 +1632,7 @@ async function spinColors(){Q.phase='spin';showPhase();$('#q-go').disabled=true;
   t++;if(all)return res();requestAnimationFrame(tick)};tick()});
  $('#q-spin-sub').textContent=`You got ${Q.color[0]}${Q.color===Q.mine?' (your own pick)':''}. Shoot ${Q.n} things in that color.`;$('#q-go').disabled=false;$('#q-go').focus({preventScroll:true})}
 $('#q-go').onclick=()=>beginQuest();
-function showPhase(){['setup','pick','spin','play','decor','done'].forEach(k=>$('#q-'+k).hidden=Q.phase!==k);toTop()}
+function showPhase(){setTimeout(camPower);['setup','pick','spin','play','decor','done'].forEach(k=>$('#q-'+k).hidden=Q.phase!==k);toTop()}
 setInterval(()=>{if(Q.phase!=='play')return;const r=Math.max(0,Q.end-Date.now()),m=Math.floor(r/60000),s=Math.floor(r/1000)%60;$('#q-timer').textContent=r?`${m}:${String(s).padStart(2,'0')}`:'Time’s up'},1000);
 const cols=n=>n<=4?n:n<=9?3:n<=12?(n%4===0?4:3):4;
 function renderSlots(){
@@ -1641,7 +1661,7 @@ function renderPose(){const g=Q.g,d=POSES[Q.shape][1];
  $$('#q-map .mapc').forEach(b=>b.onclick=()=>{Q.pi=+b.dataset.i;renderPose()});
  const done=Q.photos.filter(Boolean).length;$('#q-prog').textContent=`${done}/${Q.targets.length}`;$('#q-next').disabled=done<Q.targets.length}
 const qvc=$('#q-vc').getContext('2d');
-(function ql(t){if(Q.phase==='play'&&Q.type==='pose'&&S.tab==='quest')drawSource(qvc,480,480,t);requestAnimationFrame(ql)})(0);
+{let qlast=0;(function ql(t){requestAnimationFrame(ql);if(t-qlast<32||!inRoom())return;qlast=t;if(Q.phase==='play'&&Q.type==='pose'&&S.tab==='quest')drawSource(qvc,480,480,t)})(0)}
 $('#q-shoot').onclick=async()=>{const b=$('#q-shoot');b.disabled=true;for(let n=3;n>0;n--){$('#q-cd').textContent=n;await sleep(800)}$('#q-cd').textContent='';await flashPrep();flash('#q-flash');
  const i=Q.pi,c=S.src==='scene'?fakeQuest(i,60+i+pid,false):(await grabStill(),compose(960,960,S.filter,[]));S.shot=null;setSlot(i,c);flashEnd();
  const nx=Q.targets.find(k=>!Q.photos[k]);if(nx!=null)Q.pi=nx;renderPose();b.disabled=false};
@@ -1841,7 +1861,7 @@ renderFilters();
     history.replaceState(null, '', '?r=' + S.code);
     go('lobby');
     const poll = async () => { try { const d = await api('GET', `/rooms/${S.code}`); memberRows(d.members); } catch (e) {} };
-    await poll(); clearInterval(lobbyTimer); lobbyTimer = setInterval(poll, 3000);
+    await poll(); clearInterval(lobbyTimer); lobbyTimer = setInterval(() => { if (!document.hidden) poll(); }, 3000);
   }
   function saveMe(code, me) { ME.id = me.id; ME.token = me.token; ME.nick = me.nick; S.nick = me.nick; store.set(code, { id: me.id, token: me.token, nick: me.nick }); }
 
@@ -1876,7 +1896,7 @@ renderFilters();
     $('#r-exp').textContent = `Auto-deletes ${thDate(new Date(S.expires))}`;
     $('#a-endbtn').hidden = !S.host;
     refresh(true);
-    clearInterval(roomTimer); roomTimer = setInterval(() => refresh(false), 4000);
+    clearInterval(roomTimer); roomTimer = setInterval(() => { if (!document.hidden) refresh(false); }, 4000);
   }
 
   /* ---------- album sync ---------- */
@@ -1994,7 +2014,7 @@ renderFilters();
     $('#q-ready').onclick = async () => { Q.mst = 'ready'; draw(); await send(false); poll(); };
     $('#q-wait').onclick = async () => { Q.mst = 'wait'; draw(); await send(false); poll(); };
     members = [{ id: ME.id, nick: S.nick, pick: null, state: 'choosing' }]; draw(); poll();
-    clearInterval(pickTimer); pickTimer = setInterval(poll, 2000);
+    clearInterval(pickTimer); pickTimer = setInterval(() => { if (!document.hidden) poll(); }, 2000);
   };
   $('#q-spin-go').onclick = () => {
     clearInterval(pickTimer);
