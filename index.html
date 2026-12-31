@@ -1396,7 +1396,11 @@ async function grabStill(){S.shot=null;const tr=camTrack();if(!tr||typeof ImageC
   const vw=S.video.videoWidth,vh=S.video.videoHeight;if((S.realFlash||bm.width*bm.height>vw*vh*1.2)&&(bm.width>bm.height)===(vw>vh))S.shot=bm}catch(e){S.shot=null}if(!S.shot)await boostRes()}
 async function boostRes(){S.shot=null;const v=S.video;if(!camTrack()||!v)return;if(CS.big){S.boosted=true;return}const w0=v.videoWidth;CS.big=true;S.boosted=true;try{await camApply()}catch(e){return}
  await waitSize(w0);await new Promise(r=>setTimeout(r,150))}
-function camRelax(){if(!S.boosted&&!CS.torch)return;S.boosted=false;CS.big=false;CS.torch=false;camApply().catch(()=>{})}
+function camRelax(){if(!S.boosted&&!CS.torch)return;const lit=CS.torch;S.boosted=false;CS.big=false;CS.torch=false;
+ if(!lit){camApply().catch(()=>{});return}
+ /* some phones ignore torch:false, so the light stayed on until the next camera change. Ask, then restart the camera so it is surely off. */
+ const tr=camTrack();if(tr){tr.applyConstraints({advanced:[{torch:false}]}).catch(()=>{});tr.applyConstraints({torch:false}).catch(()=>{})}
+ setTimeout(()=>{stopCam();camPower()},150)}
 function flashEnd(){camRelax();S.flashShot=false;if(!S.flash)return;sf.classList.remove('on');const tr=camTrack();}
 {const s0=$('#shoot').onclick;$('#shoot').onclick=async()=>{if(S.film&&S.left<=0)return s0();await flashPrep();await grabStill();s0();S.shot=null;flashEnd()}}
 function endReview(){S.review=null;$('#vf-frozen').hidden=true;$('#vf').classList.remove('review');camStk.reset();$('#live-row').hidden=false;$('#rev-row').hidden=true;$('#rev-row').nextElementSibling.hidden=true;$('#filters').hidden=false;$('#vf-src').textContent=S.src==='still'?'Your photo':S.src==='video'?'Live camera':'Pretend party'}
