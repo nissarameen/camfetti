@@ -1063,13 +1063,13 @@ function drawSource(x,w,h,t){const z=S.hwZoom?1:(S.zoom||1);if(S.shot){const v=S
 /* power: draw at most 30 times a second, only while a camera view is on screen, and release the camera when nothing needs it */
 let lastDraw=0;const inRoom=()=>$('#s-room').classList.contains('on')&&!document.hidden;
 function camWanted(){return inRoom()&&(S.tab==='cam'||S.tab==='booth'||(S.tab==='quest'&&Q.phase==='play'&&Q.type==='pose'))}
-function stopCam(){if(S.video){S.video.srcObject.getTracks().forEach(t=>t.stop());S.video.srcObject=null;S.video=null}S.camTried=false;S.hwZoom=false}
+function stopCam(){if(S.video){S.video.srcObject.getTracks().forEach(t=>t.stop());S.video.srcObject=null;S.video=null}S.camTried=false;S.hwZoom=false;CS.torch=CS.torchUsed=CS.big=false}
 let camIdle=0;function camPower(){if(camWanted()){clearTimeout(camIdle);camIdle=0;if(!S.video&&!S.camTried)startCam()}else if(S.video&&!camIdle)camIdle=setTimeout(()=>{camIdle=0;if(!camWanted())stopCam()},4000)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(camIdle);camIdle=0;stopCam()}else camPower()});
 function loop(t){requestAnimationFrame(loop);if(t-lastDraw<32||!inRoom())return;lastDraw=t;
  if(S.tab==='cam'&&!S.review)drawSource(vx,600,750,t);else if(S.tab==='booth')drawSource(vx2,600,800,t)}
 requestAnimationFrame(loop);
-$('#flip').onclick=()=>{S.hwZoom=false;if(S.video){S.video.srcObject.getTracks().forEach(t=>t.stop());S.video=null;S.camTried=false;S.facing=S.facing==='user'?'environment':'user';startCam()}else{sceneSeed++;S.src='scene';$('#vf-src').textContent='Pretend party'}};
+$('#flip').onclick=()=>{S.hwZoom=false;CS.torch=CS.torchUsed=CS.big=false;if(S.video){S.video.srcObject.getTracks().forEach(t=>t.stop());S.video=null;S.camTried=false;S.facing=S.facing==='user'?'environment':'user';startCam()}else{sceneSeed++;S.src='scene';$('#vf-src').textContent='Pretend party'}};
 $('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);loadImg(u).then(i=>{S.still=i;S.src='still';$('#vf-src').textContent='Your photo';toast('Add a filter and stickers, then hit the shutter.')});e.target.value=''};
 
 /* filter chips */
@@ -1365,10 +1365,24 @@ const sf=document.createElement('div');sf.id='screenflash';document.body.append(
 const camTrack=()=>S.video&&S.video.srcObject&&S.video.srcObject.getVideoTracks()[0];
 /* Flash: the camera needs time to re-meter once the light comes on, or the shot is taken while it still thinks the room is dark.
    Back camera: real flash through takePhoto when the phone offers it, otherwise the torch. Front camera: a full white screen. */
+/* Every camera change goes through camApply: applyConstraints replaces the whole set, so a size change used to switch the torch off again (iPhone). */
+const CS={big:false,torch:false,torchUsed:false};
+function camApply(){const tr=camTrack();if(!tr)return Promise.resolve();const adv=[];if(CS.torch||CS.torchUsed)adv.push({torch:CS.torch});
+ if(S.hwZoom&&S.zcap)adv.push({zoom:Math.max(S.zcap.min||1,Math.min(S.zcap.max,S.zoom))});
+ return tr.applyConstraints({width:{ideal:CS.big?4096:1920},height:{ideal:CS.big?3072:1440},frameRate:{ideal:30,max:30},advanced:adv})}
+function torchCap(tr){try{const c=tr.getCapabilities?tr.getCapabilities():{};if('torch' in c)return !!c.torch}catch(e){}return null}
+async function waitSize(w0){const v=S.video;if(!v)return;const t0=performance.now();while(v.videoWidth<=w0&&performance.now()-t0<1500)await new Promise(r=>setTimeout(r,60))}
 async function flashPrep(){S.flashShot=false;S.realFlash=false;if(!S.flash)return;S.flashShot=true;const tr=camTrack(),front=S.facing==='user';
  if(tr&&!front&&typeof ImageCapture!=='undefined'){try{const pc=await new ImageCapture(tr).getPhotoCapabilities();S.realFlash=(pc.fillLightMode||[]).includes('flash')}catch(e){}}
  if(front||!tr){sf.classList.add('on');await new Promise(r=>setTimeout(r,900));return}
- if(!S.realFlash){let torch=false;try{await tr.applyConstraints({advanced:[{torch:true}]});torch=true}catch(e){}if(!torch)sf.classList.add('on');await new Promise(r=>setTimeout(r,800))}}
+ if(S.realFlash)return;
+ /* torch: trust getCapabilities when it answers; iPhone can misreport getSettings().torch, so never read that back */
+ const cap=torchCap(tr);if(cap===false){sf.classList.add('on');await new Promise(r=>setTimeout(r,900));return}
+ const ios=typeof ImageCapture==='undefined';const w0=S.video?S.video.videoWidth:0;CS.torch=true;CS.torchUsed=true;
+ if(ios){CS.big=true;S.boosted=true}
+ try{await camApply()}catch(e){CS.torch=false;sf.classList.add('on');await new Promise(r=>setTimeout(r,900));return}
+ if(ios){await waitSize(w0);try{await camApply()}catch(e){}}
+ await new Promise(r=>setTimeout(r,800))}
 /* safety net: if a flash shot still comes out dark, lift it */
 function flashLift(x,w,h){if(!S.flashShot)return;const sw=Math.max(1,w>>4),sh=Math.max(1,h>>4),t=document.createElement('canvas');t.width=sw;t.height=sh;const tx=t.getContext('2d');tx.drawImage(x.canvas,0,0,sw,sh);
  const d=tx.getImageData(0,0,sw,sh).data;let L=0;for(let i=0;i<d.length;i+=4)L+=.3*d[i]+.59*d[i+1]+.11*d[i+2];L/=d.length/4;if(L>=105)return;
@@ -1376,14 +1390,14 @@ function flashLift(x,w,h){if(!S.flashShot)return;const sw=Math.max(1,w>>4),sh=Ma
  for(let i=0;i<a.length;i+=4){a[i]=lut[a[i]];a[i+1]=lut[a[i+1]];a[i+2]=lut[a[i+2]]}x.putImageData(img,0,0)}
 
 function camCaps(){S.hwZoom=false;S.zcap=null;const tr=camTrack();if(!tr||!tr.getCapabilities)return;try{const c=tr.getCapabilities();if(c.zoom&&c.zoom.max>1){S.zcap=c.zoom;S.hwZoom=true;applyZoom()}}catch(e){}}
-function applyZoom(){const tr=camTrack();if(!S.hwZoom||!tr)return;const zc=S.zcap,v=Math.max(zc.min||1,Math.min(zc.max,S.zoom));tr.applyConstraints({advanced:[{zoom:v}]}).catch(()=>{S.hwZoom=false})}
+function applyZoom(){const tr=camTrack();if(!S.hwZoom||!tr)return;const zc=S.zcap,v=Math.max(zc.min||1,Math.min(zc.max,S.zoom));camApply().catch(()=>{S.hwZoom=false})}
 async function grabStill(){S.shot=null;const tr=camTrack();if(!tr||typeof ImageCapture==='undefined')return boostRes();
  try{const ic=new ImageCapture(tr),blob=await Promise.race([ic.takePhoto(S.realFlash?{fillLightMode:'flash'}:undefined),new Promise((_,j)=>setTimeout(()=>j(0),S.realFlash?4000:2500))]),bm=await createImageBitmap(blob);
   const vw=S.video.videoWidth,vh=S.video.videoHeight;if((S.realFlash||bm.width*bm.height>vw*vh*1.2)&&(bm.width>bm.height)===(vw>vh))S.shot=bm}catch(e){S.shot=null}if(!S.shot)await boostRes()}
-async function boostRes(){S.shot=null;const tr=camTrack(),v=S.video;if(!tr||!v)return;const w0=v.videoWidth;S.boosted=true;try{await tr.applyConstraints({width:{ideal:4096},height:{ideal:3072},frameRate:{ideal:30,max:30}})}catch(e){return}
- const t0=performance.now();while(v.videoWidth<=w0&&performance.now()-t0<1500)await new Promise(r=>setTimeout(r,60));await new Promise(r=>setTimeout(r,150))}
-function camRelax(){if(!S.boosted)return;S.boosted=false;const tr=camTrack();if(tr)tr.applyConstraints({width:{ideal:1920},height:{ideal:1440},frameRate:{ideal:30,max:30}}).catch(()=>{})}
-function flashEnd(){camRelax();S.flashShot=false;if(!S.flash)return;sf.classList.remove('on');const tr=camTrack();if(tr&&S.facing!=='user')tr.applyConstraints({advanced:[{torch:false}]}).catch(()=>{})}
+async function boostRes(){S.shot=null;const v=S.video;if(!camTrack()||!v)return;if(CS.big){S.boosted=true;return}const w0=v.videoWidth;CS.big=true;S.boosted=true;try{await camApply()}catch(e){return}
+ await waitSize(w0);await new Promise(r=>setTimeout(r,150))}
+function camRelax(){if(!S.boosted&&!CS.torch)return;S.boosted=false;CS.big=false;CS.torch=false;camApply().catch(()=>{})}
+function flashEnd(){camRelax();S.flashShot=false;if(!S.flash)return;sf.classList.remove('on');const tr=camTrack();}
 {const s0=$('#shoot').onclick;$('#shoot').onclick=async()=>{if(S.film&&S.left<=0)return s0();await flashPrep();await grabStill();s0();S.shot=null;flashEnd()}}
 function endReview(){S.review=null;$('#vf-frozen').hidden=true;$('#vf').classList.remove('review');camStk.reset();$('#live-row').hidden=false;$('#rev-row').hidden=true;$('#rev-row').nextElementSibling.hidden=true;$('#filters').hidden=false;$('#vf-src').textContent=S.src==='still'?'Your photo':S.src==='video'?'Live camera':'Pretend party'}
 $('#cam-retake').onclick=()=>{endReview();toast('Shot discarded')};
