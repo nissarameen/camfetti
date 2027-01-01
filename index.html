@@ -430,6 +430,12 @@ body,.shell,body.phone .shell{background-image:var(--stitch);background-size:240
 .vt{width:40px;height:40px;border-radius:50%;border:0;background:#0008;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;display:grid;place-items:center;cursor:pointer}
 [data-flash][aria-pressed=true]{background:#F5B841!important;color:#1d2a44!important}
 [data-flash][aria-pressed=true] svg,[data-flash][aria-pressed=true] span{color:#1d2a44}
+#t-booth.result #vf2{display:none}
+.b-picks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:100%}
+.b-picks button{padding:0;border:2px solid transparent;border-radius:var(--r-sm);overflow:hidden;background:none;aspect-ratio:4/3;position:relative}
+.b-picks button img{width:100%;height:100%;object-fit:cover;display:block}
+.b-picks button[aria-pressed=true]{border-color:var(--gold)}
+.b-picks button[aria-pressed=true]::after{content:'Redo';position:absolute;left:0;right:0;bottom:0;background:#000a;color:#fff;font:700 11px Geist,sans-serif;padding:3px 0}
 #screenflash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9999;transition:opacity .12s}
 #screenflash.on{opacity:1}
 #frames{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:4px 16px}
@@ -627,7 +633,8 @@ input.t,textarea.t,select.t{min-height:var(--h-ctl);border-radius:var(--r-ctl)}
     <div class="vf board" id="b-board"><img class="base" id="b-img" alt="4-shot photo strip"><div id="b-stk"></div>
      <div class="selbar ov-bar" id="b-selbar"><button class="btn sm" data-s="-">Smaller</button><button class="btn sm" data-s="+">Bigger</button><button class="btn sm" data-s="r">Rotate</button><button class="btn sm del" data-s="x">Delete</button></div></div>
     <button class="btn ghost" id="b-stk-open"><svg class="i ln" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3h7l8-8V6a3 3 0 0 0-3-3Z"/><path d="M13 21v-5a3 3 0 0 1 3-3h5"/><circle cx="9" cy="10" r="1"/><circle cx="14" cy="9" r="1"/><path d="M8.5 14.5q2.5 2 5 0"/></svg> Add stickers</button>
-    <div class="row" style="justify-content:center"><button class="btn" id="b-save">Add to album</button><button class="btn ghost" id="b-again">Retake</button></div>
+    <div class="col" style="gap:8px;width:100%"><p class="muted" style="margin:0;text-align:center">Tap any shot you want to redo</p><div class="b-picks" id="b-picks" role="group" aria-label="Shots to retake"></div><button class="btn ghost" id="b-redo" hidden>Retake selected</button></div>
+    <div class="row" style="justify-content:center"><button class="btn" id="b-save">Add to album</button><button class="btn ghost" id="b-again">Start over</button></div>
    </div>
   </div>
  </div>
@@ -926,7 +933,19 @@ function scene(x,w,h,t,sd){
 
 /* ---------- filters (pixel version for saved photos) ---------- */
 const FILTERS=[['none','Normal'],['film','Film'],['golden','Golden'],['slide','Slide'],['faded','Faded'],['instant','Instant'],['cine','Cinema'],['expired','Expired'],['sepia','Sepia'],['bw','B&W'],['y2k','Y2K'],['lomo','Lomo'],['glow','Soft glow'],['peach','Peachy'],['bright','Bright'],['milky','Milky'],['rosy','Rosy'],['frost','Frost'],['portra','Portra'],['fuji','Fuji'],['moody','Moody'],['cozy','Cozy']];
-let FCSS=null;const CANVAS_FILTER=(()=>{try{const t=document.createElement('canvas').getContext('2d');t.filter='blur(1px)';return t.filter==='blur(1px)'}catch(e){return false}})();
+let FCSS=null;const CANVAS_FILTER=(()=>{try{const c=document.createElement('canvas');c.width=c.height=2;const t=c.getContext('2d',{willReadFrequently:true});t.fillStyle='#f00';t.fillRect(0,0,2,2);const d=document.createElement('canvas');d.width=d.height=2;const u=d.getContext('2d',{willReadFrequently:true});u.filter='grayscale(1)';u.drawImage(c,0,0);const px=u.getImageData(0,0,1,1).data;return Math.abs(px[0]-px[1])<8}catch(e){return false}})();
+/* the CSS filter functions as color matrices (Filter Effects spec), for browsers without canvas filters */
+function cssOps(css){const ops=[];css.replace(/([a-z-]+)\(([^)]*)\)/g,(_,n,v)=>{let a=parseFloat(v);if(/%/.test(v))a/=100;if(n==='hue-rotate')a=a*(/rad/.test(v)?1:Math.PI/180);ops.push([n,a])});return ops.map(([n,a])=>{const c=Math.cos(a),si=Math.sin(a),k=1-a;
+ if(n==='grayscale')return{m:[.2126+.7874*k,.7152-.7152*k,.0722-.0722*k,.2126-.2126*k,.7152+.2848*k,.0722-.0722*k,.2126-.2126*k,.7152-.7152*k,.0722+.9278*k],o:0};
+ if(n==='sepia')return{m:[.393+.607*k,.769-.769*k,.189-.189*k,.349-.349*k,.686+.314*k,.168-.168*k,.272-.272*k,.534-.534*k,.131+.869*k],o:0};
+ if(n==='saturate')return{m:[.213+.787*a,.715-.715*a,.072-.072*a,.213-.213*a,.715+.285*a,.072-.072*a,.213-.213*a,.715-.715*a,.072+.928*a],o:0};
+ if(n==='hue-rotate')return{m:[.213+c*.787-si*.213,.715-c*.715-si*.715,.072-c*.072+si*.928,.213-c*.213+si*.143,.715+c*.285+si*.14,.072-c*.072-si*.283,.213-c*.213-si*.787,.715-c*.715+si*.715,.072+c*.928+si*.072],o:0};
+ if(n==='brightness')return{m:[a,0,0,0,a,0,0,0,a],o:0};
+ if(n==='contrast')return{m:[a,0,0,0,a,0,0,0,a],o:(.5-.5*a)*255};
+ return null}).filter(Boolean)}
+function cssPixels(x,css){const W=x.canvas.width,H=x.canvas.height,ops=cssOps(css),d=x.getImageData(0,0,W,H),p=d.data;
+ for(let i=0;i<p.length;i+=4){let r=p[i],g=p[i+1],b=p[i+2];for(const{m,o}of ops){const R=m[0]*r+m[1]*g+m[2]*b+o,G=m[3]*r+m[4]*g+m[5]*b+o,B=m[6]*r+m[7]*g+m[8]*b+o;r=R<0?0:R>255?255:R;g=G<0?0:G>255?255:G;b=B<0?0:B>255?255:B}p[i]=r;p[i+1]=g;p[i+2]=b}
+ x.putImageData(d,0,0)}
 function filterCSS(){if(FCSS)return FCSS;FCSS={};for(const sh of document.styleSheets){let rules;try{rules=sh.cssRules}catch(e){continue}for(const r of rules){const m=r.selectorText&&r.selectorText.match(/^\.f-([a-z0-9]+) \.src$/);if(m&&r.style.filter)FCSS[m[1]]=r.style.filter}}return FCSS}
 function filterOverlays(x,w,h,f){const vig={instant:.6,lomo:1,cozy:.4}[f];if(vig){const g=x.createRadialGradient(w/2,h/2,Math.min(w,h)*.35,w/2,h/2,Math.hypot(w,h)/2);g.addColorStop(0,'#0000');g.addColorStop(1,`rgba(0,0,0,${.55*vig})`);x.fillStyle=g;x.fillRect(0,0,w,h)}
  if(f==='film'){const g=x.createLinearGradient(0,0,w*.35,0);g.addColorStop(0,'#ff7a1a70');g.addColorStop(1,'#ff7a1a00');x.fillStyle=g;x.fillRect(0,0,w,h)}
@@ -939,6 +958,7 @@ function applyFilter(x,w,h,f){
  if(CANVAS_FILTER&&css){/* same CSS filter the live preview uses, so the photo matches what you saw */
   const t=document.createElement('canvas');t.width=x.canvas.width;t.height=x.canvas.height;t.getContext('2d').drawImage(x.canvas,0,0);
   x.save();x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,t.width,t.height);x.filter=css;x.drawImage(t,0,0);x.restore();filterOverlays(x,w,h,f);return}
+ if(css){cssPixels(x,css);filterOverlays(x,w,h,f);return}
  const d=x.getImageData(0,0,w,h),a=d.data,cx=w/2,cy=h/2,md=cx*cx+cy*cy;
  for(let i=0;i<a.length;i+=4){let r=a[i],g=a[i+1],b=a[i+2];const l=.3*r+.59*g+.11*b;
   if(f==='film'){r=r*1.05+10;g=g*1.0+5;b=b*.88+8;r=18+r*.93;g=18+g*.93;b=18+b*.93;}
@@ -1062,7 +1082,7 @@ function drawSource(x,w,h,t){const z=S.hwZoom?1:(S.zoom||1);if(S.shot){const v=S
 }
 /* power: draw at most 30 times a second, only while a camera view is on screen, and release the camera when nothing needs it */
 let lastDraw=0;const inRoom=()=>$('#s-room').classList.contains('on')&&!document.hidden;
-function camWanted(){return inRoom()&&(S.tab==='cam'||S.tab==='booth'||(S.tab==='quest'&&Q.phase==='play'&&Q.type==='pose'))}
+function camWanted(){return inRoom()&&(S.tab==='cam'||(S.tab==='booth'&&!$('#t-booth').classList.contains('result'))||(S.tab==='quest'&&Q.phase==='play'&&Q.type==='pose'))}
 function stopCam(){if(S.video){S.video.srcObject.getTracks().forEach(t=>t.stop());S.video.srcObject=null;S.video=null}S.camTried=false;S.hwZoom=false;CS.torch=CS.torchUsed=CS.big=false}
 let camIdle=0;function camPower(){if(camWanted()){clearTimeout(camIdle);camIdle=0;if(!S.video&&!S.camTried)startCam()}else if(S.video&&!camIdle)camIdle=setTimeout(()=>{camIdle=0;if(!camWanted())stopCam()},4000)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(camIdle);camIdle=0;stopCam()}else camPower()});
@@ -1374,7 +1394,7 @@ function torchCap(tr){try{const c=tr.getCapabilities?tr.getCapabilities():{};if(
 async function waitSize(w0){const v=S.video;if(!v)return;const t0=performance.now();while(v.videoWidth<=w0&&performance.now()-t0<1500)await new Promise(r=>setTimeout(r,60))}
 async function flashPrep(){S.flashShot=false;S.realFlash=false;if(!S.flash)return;S.flashShot=true;const tr=camTrack(),front=S.facing==='user';
  if(tr&&!front&&typeof ImageCapture!=='undefined'){try{const pc=await new ImageCapture(tr).getPhotoCapabilities();S.realFlash=(pc.fillLightMode||[]).includes('flash')}catch(e){}}
- if(front||!tr){sf.classList.add('on');await new Promise(r=>setTimeout(r,900));return}
+ if(front||!tr){sf.classList.add('on');await new Promise(r=>setTimeout(r,450));return}
  if(S.realFlash)return;
  /* torch: trust getCapabilities when it answers; iPhone can misreport getSettings().torch, so never read that back */
  const cap=torchCap(tr);if(cap===false){sf.classList.add('on');await new Promise(r=>setTimeout(r,900));return}
@@ -1392,8 +1412,17 @@ function flashLift(x,w,h){if(!S.flashShot)return;const sw=Math.max(1,w>>4),sh=Ma
 function camCaps(){S.hwZoom=false;S.zcap=null;const tr=camTrack();if(!tr||!tr.getCapabilities)return;try{const c=tr.getCapabilities();if(c.zoom&&c.zoom.max>1){S.zcap=c.zoom;S.hwZoom=true;applyZoom()}}catch(e){}}
 function applyZoom(){const tr=camTrack();if(!S.hwZoom||!tr)return;const zc=S.zcap,v=Math.max(zc.min||1,Math.min(zc.max,S.zoom));camApply().catch(()=>{S.hwZoom=false})}
 async function grabStill(){S.shot=null;const tr=camTrack();if(!tr||typeof ImageCapture==='undefined')return boostRes();
+ const frame=vidThumb();
  try{const ic=new ImageCapture(tr),blob=await Promise.race([ic.takePhoto(S.realFlash?{fillLightMode:'flash'}:undefined),new Promise((_,j)=>setTimeout(()=>j(0),S.realFlash?4000:2500))]),bm=await createImageBitmap(blob);
-  const vw=S.video.videoWidth,vh=S.video.videoHeight;if((S.realFlash||bm.width*bm.height>vw*vh*1.2)&&(bm.width>bm.height)===(vw>vh))S.shot=bm}catch(e){S.shot=null}if(!S.shot)await boostRes()}
+  const vw=S.video.videoWidth,vh=S.video.videoHeight;if((S.realFlash||bm.width*bm.height>vw*vh*1.2)&&(bm.width>bm.height)===(vw>vh))S.shot=fovMatch(bm,frame)}catch(e){S.shot=null}if(!S.shot)await boostRes()}
+/* Some phones (Samsung) hand back a full-sensor still that shows more than the live view (stabilisation crop, zoom).
+   Find the centre crop of the still that best matches the live frame and keep only that, so the photo matches the preview. */
+const TW=48;function gray(src,sx,sy,sw,sh,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,sx,sy,sw,sh,0,0,w,h);const d=x.getImageData(0,0,w,h).data,o=new Float32Array(w*h);let m=0;for(let i=0;i<o.length;i++){o[i]=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2];m+=o[i]}m/=o.length;let v=0;for(let i=0;i<o.length;i++){o[i]-=m;v+=o[i]*o[i]}v=Math.sqrt(v/o.length)||1;for(let i=0;i<o.length;i++)o[i]/=v;return o}
+function vidThumb(){const v=S.video;if(!v||!v.videoWidth)return null;const th=Math.round(TW*v.videoHeight/v.videoWidth);return{a:gray(v,0,0,v.videoWidth,v.videoHeight,TW,th),w:v.videoWidth,h:v.videoHeight,th}}
+function fovMatch(bm,f){if(!f)return bm;const ar=f.w/f.h;let bw=bm.width,bh=bw/ar;if(bh>bm.height){bh=bm.height;bw=bh*ar}
+ let best=1,bd=1e9;for(let k=1;k<=3.01;k+=k<1.5?.02:.1){const cw=bw/k,ch=bh/k,g=gray(bm,(bm.width-cw)/2,(bm.height-ch)/2,cw,ch,TW,f.th);let d=0;for(let i=0;i<g.length;i++){const e=g[i]-f.a[i];d+=e*e}if(d<bd){bd=d;best=k}}
+ const cw=Math.round(bw/best),ch=Math.round(bh/best);if(best<1.02&&Math.abs(bw-bm.width)<2&&Math.abs(bh-bm.height)<2)return bm;
+ const c=document.createElement('canvas');c.width=cw;c.height=ch;c.getContext('2d').drawImage(bm,(bm.width-cw)/2,(bm.height-ch)/2,cw,ch,0,0,cw,ch);return c}
 async function boostRes(){S.shot=null;const v=S.video;if(!camTrack()||!v)return;if(CS.big){S.boosted=true;return}const w0=v.videoWidth;CS.big=true;S.boosted=true;try{await camApply()}catch(e){return}
  await waitSize(w0);await new Promise(r=>setTimeout(r,150))}
 function camRelax(){if(!S.boosted&&!CS.torch)return;const lit=CS.torch;S.boosted=false;CS.big=false;CS.torch=false;
@@ -1459,14 +1488,19 @@ function showFCat(cat){S.fcat=cat;$('#ftabs').innerHTML=FCATS.map(([k,n])=>`<but
 $$('#frames button').forEach(b=>b.onclick=()=>{S.frame=b.dataset.k;$$('#frames button').forEach(o=>o.setAttribute('aria-pressed',o===b));$('#b-plain').hidden=S.frame!=='plain'});
 plainPick('#b-plain',S,framePrev);$('#b-plain').hidden=S.frame!=='plain';setTimeout(()=>showFCat(FR_CAT[S.frame]||'clean'));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-$('#b-go').onclick=async()=>{toTop();
- $('#b-go').disabled=true;const shots=[];
- for(let i=0;i<4;i++){$('#b-shot').textContent=`Shot ${i+1} of 4`;for(let n=5;n>0;n--){$('#cd').textContent=n;await sleep(1000)}$('#cd').textContent='';await flashPrep();flash('#vf2-flash');
-  sceneSeed+= (S.src==='scene')?0:0;await grabStill();shots.push(compose(1280,960,S.filter,[]));S.shot=null;flashEnd();await sleep(500)}
- $('#b-shot').textContent='Photo booth · 4 shots';
- const img=strip(shots,$('#b-title').value||S.name,$('#b-date').value||S.date,S.frame,$('#b-tshow').checked,$('#b-bshow').checked);
- $('#b-img').src=img;S.lastStrip=img;S.stripC=strip.last;bStk.reset();$('#b-setup').hidden=true;$('#b-out').hidden=false;$('#b-go').disabled=false;
-};
+S.bShots=null;S.bRedo=new Set();
+async function boothRun(idx){toTop();$('#t-booth').classList.remove('result');setTimeout(camPower);$('#b-go').disabled=true;$('#b-setup').hidden=true;$('#b-out').hidden=true;await sleep(600);
+ for(let j=0;j<idx.length;j++){const i=idx[j];$('#b-shot').textContent=idx.length===4?`Shot ${i+1} of 4`:`Retake ${j+1} of ${idx.length} · shot ${i+1}`;for(let n=5;n>0;n--){$('#cd').textContent=n;await sleep(1000)}$('#cd').textContent='';await flashPrep();flash('#vf2-flash');
+  await grabStill();S.bShots[i]=compose(1280,960,S.filter,[]);S.shot=null;flashEnd();await sleep(500)}
+ $('#b-shot').textContent='Photo booth · 4 shots';$('#b-go').disabled=false;boothResult()}
+function boothStrip(){const img=strip(S.bShots,$('#b-title').value||S.name,$('#b-date').value||S.date,S.frame,$('#b-tshow').checked,$('#b-bshow').checked);$('#b-img').src=img;S.lastStrip=img;S.stripC=strip.last}
+function boothResult(){boothStrip();S.bRedo.clear();$('#t-booth').classList.add('result');$('#b-setup').hidden=true;$('#b-out').hidden=false;setTimeout(camPower);renderPicks();toTop()}
+function renderPicks(){$('#b-picks').innerHTML=S.bShots.map((c,i)=>`<button data-i="${i}" aria-pressed="${S.bRedo.has(i)}" aria-label="Shot ${i+1}"><img alt="" src="${c.toDataURL('image/jpeg',.6)}"></button>`).join('');
+ $$('#b-picks button').forEach(b=>b.onclick=()=>{const i=+b.dataset.i;S.bRedo.has(i)?S.bRedo.delete(i):S.bRedo.add(i);b.setAttribute('aria-pressed',S.bRedo.has(i));updRedo()});updRedo()}
+function updRedo(){const n=S.bRedo.size;$('#b-redo').hidden=!n;$('#b-redo').textContent=n===1?'Retake 1 shot':`Retake ${n} shots`}
+$('#b-redo').onclick=()=>{if(S.bRedo.size)boothRun([...S.bRedo].sort())};
+$('#b-go').onclick=()=>{S.bShots=[null,null,null,null];bStk.reset();boothRun([0,1,2,3])};
+
 function strip(shots,title,date,fr,showT=true,showB=true,k=2){
  const grid=FR_GRID.has(fr),W=600,m=24,gap=grid?12:14,cw=grid?(W-2*m-gap)/2:W-2*m,ch=cw*.75,top=showT?(grid?92:96):m,bot=showB?(grid?92:104):m,
   H=top+(grid?2:4)*ch+(grid?1:3)*gap+bot,c=document.createElement('canvas');c.width=W*k;c.height=H*k;const x=c.getContext('2d');x.scale(k,k);strip.last=c;
@@ -1514,7 +1548,7 @@ let fpT=0;function framePrev(){clearTimeout(fpT);fpT=setTimeout(()=>{if($('#t-bo
  $$('#frames button[data-k]').forEach(b=>{if(b.hidden)return;const im=b.querySelector('.fp');if(im)im.src=strip(shots,t,d,b.dataset.k,ts,bs,.5)})},200)}
 $('#b-save').onclick=async()=>{const im=S.stripC||await loadImg(S.lastStrip),c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);drawFx(x,c.width,c.height,bStk.fx);drawStickers(x,c.width,c.height,bStk.arr);drawInk(x,c.width,c.height,bStk.strokes);
  addPhoto({by:S.nick,mine:true,src:c.toDataURL('image/jpeg',.92),strip:true});toast('Strip added to the shared album');$('#b-again').onclick()};
-$('#b-again').onclick=()=>{$('#b-setup').hidden=false;$('#b-out').hidden=true;framePrev()};
+$('#b-again').onclick=()=>{S.bShots=null;$('#t-booth').classList.remove('result');$('#b-setup').hidden=false;$('#b-out').hidden=true;setTimeout(camPower);framePrev()};
 
 /* ---------- album ---------- */
 let pid=0;
@@ -1535,7 +1569,9 @@ function renderAlbum(){
  let L=[...S.photos];const k=S.albumTab;
  if(k==='mine')L=L.filter(p=>p.mine);if(k==='miss')L=L.filter(p=>p.mission!=null);if(k==='strip')L=L.filter(p=>p.strip);if(k==='top')L.sort((a,b)=>b.votes-a.votes);
  $('#a-grid').classList.toggle('selecting',!!S.sel);S.vis=L.map(p=>p.id);
- $('#a-grid').innerHTML=L.length?L.map(p=>`<button class="ph ${p.strip?'strip':''} ${hidden?'raw':''} ${S.dev?'dev':''}" data-id="${p.id}" aria-label="Photo by ${esc(p.by)}"${S.sel?` aria-pressed="${S.sel.has(p.id)}"`:''}><span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span><img src="${p.src}" alt=""><span class="by">${esc(p.by)}${p.mission!=null?' <svg class="i ln" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19l1-5.8L3.5 9.2l5.9-.9z"/></svg>':''}</span>${!hidden&&p.votes?`<span class="hv"><svg class="i ln" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg> ${p.votes}</span>`:''}</button>`).join(''):`<div class="empty" style="grid-column:1/-1">Nothing here yet</div>`;
+ const sy=window.scrollY,g=$('#a-grid'),gh=g.offsetHeight;g.style.minHeight=gh?gh+'px':'';
+ const html=L.length?L.map(p=>`<button class="ph ${p.strip?'strip':''} ${hidden?'raw':''} ${S.dev?'dev':''}" data-id="${p.id}" aria-label="Photo by ${esc(p.by)}"${S.sel?` aria-pressed="${S.sel.has(p.id)}"`:''}><span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></span><img src="${p.src}" alt=""><span class="by">${esc(p.by)}${p.mission!=null?' <svg class="i ln" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19l1-5.8L3.5 9.2l5.9-.9z"/></svg>':''}</span>${!hidden&&p.votes?`<span class="hv"><svg class="i ln" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/></svg> ${p.votes}</span>`:''}</button>`).join(''):`<div class="empty" style="grid-column:1/-1">Nothing here yet</div>`;
+ const same=html===S.gridHTML;if(!same){g.innerHTML=html;S.gridHTML=html}requestAnimationFrame(()=>{g.style.minHeight='';if(!same&&Math.abs(window.scrollY-sy)>2)window.scrollTo(0,sy)});
  $$('#a-grid .ph').forEach(b=>b.onclick=()=>{const id=+b.dataset.id;if(!S.sel)return openView(id);S.sel.has(id)?S.sel.delete(id):S.sel.add(id);b.setAttribute('aria-pressed',S.sel.has(id));updSel()});
  updSel();
  const best=S.ended&&[...S.photos].sort((a,b)=>b.votes-a.votes)[0];
