@@ -2112,9 +2112,9 @@ renderFilters();
     history.replaceState(null, '', '?r=' + code); applyRoom(d.room); enterRoomLive();
   }
   function backCards(el, list) {
-    el.innerHTML = list.map((r, i) => `<button class="backcard" type="button" data-i="${i}"><span><b>${esc(r.d.room.name)}</b><small>You're in this room as ${esc(r.sv.nick)}</small></span><span class="go">Back to room</span></button>`).join('');
+    el.innerHTML = list.map((r, i) => `<button class="backcard" type="button" data-i="${i}"><span><b>${esc(r.d.room.name)}</b><small>${r.d.room.ended?'Party ended · photos still here':`You're in this room as ${esc(r.sv.nick)}`}</small></span><span class="go">${r.d.room.ended?'See album':'Back to room'}</span></button>`).join('');
     el.hidden = !list.length;
-    el.querySelectorAll('.backcard').forEach((b) => b.onclick = () => enterSaved(list[+b.dataset.i]));
+    el.querySelectorAll('.backcard').forEach((b) => b.onclick = () => { const r = list[+b.dataset.i]; enterSaved(r); if (r.d.room.ended) setTab('album'); });
   }
   const code = (new URLSearchParams(location.search).get('r') || '').toUpperCase();
   if (/^[A-Z0-9]{6}$/.test(code)) {
@@ -2126,8 +2126,10 @@ renderFilters();
   }
   const codes = [];
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); const m = k && k.match(/^camfetti:([A-Z0-9]{6})$/); if (m) codes.push(m[1]); } } catch (e) {}
-  const live = (await Promise.all(codes.slice(0, 8).map(checkSaved))).filter((r) => r && !r.d.room.ended);
-  backCards($('#h-back'), live);
+  /* rooms on this phone: parties still going first, then ended ones (their album stays until auto-delete). Forget rooms that are gone. */
+  const found = await Promise.all(codes.slice(0, 20).map(async (c) => { const r = await checkSaved(c); if (r === null) { try { const gone = await fetch(`/api/rooms/${c}`).then((x) => x.status === 404); if (gone) localStorage.removeItem('camfetti:' + c); } catch (e) {} } return r; }));
+  const rooms = found.filter(Boolean).sort((a, b) => (a.d.room.ended - b.d.room.ended));
+  backCards($('#h-back'), rooms.slice(0, 6));
 })();
 
 }
