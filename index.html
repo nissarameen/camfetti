@@ -1087,7 +1087,11 @@ function stopCam(){if(S.video){S.video.srcObject.getTracks().forEach(t=>t.stop()
 let camIdle=0;function camPower(){if(camWanted()){clearTimeout(camIdle);camIdle=0;if(!S.video&&!S.camTried)startCam()}else if(S.video&&!camIdle)camIdle=setTimeout(()=>{camIdle=0;if(!camWanted())stopCam()},4000)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(camIdle);camIdle=0;stopCam()}else camPower()});
 function loop(t){requestAnimationFrame(loop);if(t-lastDraw<32||!inRoom())return;lastDraw=t;
- if(S.tab==='cam'&&!S.review)drawSource(vx,600,750,t);else if(S.tab==='booth')drawSource(vx2,600,800,t)}
+ if(S.tab==='cam'&&!S.review)drawSource(vx,600,750,t);else if(S.tab==='booth')boothView(t)}
+/* booth shots are 4:3 landscape: show exactly that window, and grey out what won't be in the photo */
+function boothView(t){const x=vx2,W=600,H=800,ww=600,wh=450,wy=(H-wh)/2;x.save();x.fillStyle='#1d1d22';x.fillRect(0,0,W,H);x.translate(0,wy);drawSource(x,ww,wh,t);x.restore();
+ x.save();x.fillStyle='rgba(40,40,46,.72)';x.fillRect(0,0,W,wy);x.fillRect(0,wy+wh,W,H-wy-wh);x.strokeStyle='#fff';x.lineWidth=3;x.setLineDash([]);x.strokeRect(1.5,wy+1.5,ww-3,wh-3);
+ x.fillStyle='#ffffffcc';x.font='600 20px Geist,sans-serif';x.textAlign='center';x.fillText('Only the bright box is in the photo',W/2,wy+wh+40);x.restore()}
 requestAnimationFrame(loop);
 $('#flip').onclick=()=>{S.hwZoom=false;CS.torch=CS.torchUsed=CS.big=false;if(S.video){S.video.srcObject.getTracks().forEach(t=>t.stop());S.video=null;S.camTried=false;S.facing=S.facing==='user'?'environment':'user';startCam()}else{sceneSeed++;S.src='scene';$('#vf-src').textContent='Pretend party'}};
 $('#file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);loadImg(u).then(i=>{S.still=i;S.src='still';$('#vf-src').textContent='Your photo';toast('Add a filter and stickers, then hit the shutter.')});e.target.value=''};
